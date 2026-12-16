@@ -906,3 +906,317 @@ pre {
 .legend.missing {
   margin-left: 14px;
 }
+
+/* 时间线回放 */
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 12px;
+}
+.replay-controls input[type='range'] {
+  flex: 1;
+  accent-color: var(--green);
+}
+.replay-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 20px 14px;
+}
+.replay-counts .count {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: #f1f2ee;
+  color: #4d5a52;
+}
+.replay-counts .count b {
+  margin-left: 4px;
+}
+.replay-empty {
+  padding: 0 20px 20px;
+}
+.flow .node.status-idle rect {
+  fill: #fafaf8;
+  stroke: #e2e6df;
+  stroke-dasharray: 3 3;
+}
+.flow .node.status-idle text {
+  opacity: 0.55;
+}
+.flow .node.recent rect {
+  stroke: #c2522d;
+  stroke-width: 3;
+  animation: unlock-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes unlock-pulse {
+  to {
+    stroke-opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow .node.recent rect {
+    animation: none;
+  }
+}
+.lanes {
+  width: 100%;
+  min-width: 760px;
+  height: auto;
+  display: block;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+.lanes .tick line {
+  stroke: #eef1ec;
+}
+.lanes .tick text {
+  font-size: 10px;
+  fill: #8a978f;
+}
+.lanes .lane-label {
+  font-size: 12px;
+  fill: #26352f;
+}
+.lanes .lane-owner {
+  fill: #8a978f;
+  font-size: 10.5px;
+}
+.lanes .lane-rule {
+  stroke: #f1f3ef;
+}
+.lanes .seg {
+  fill: #dfe5dc;
+}
+.lanes .seg.status-waiting {
+  fill: #f0dcc4;
+}
+.lanes .seg.status-ready {
+  fill: #f6edc7;
+}
+.lanes .seg.status-running {
+  fill: #7fa6d6;
+}
+.lanes .seg.status-review {
+  fill: #e4c66a;
+}
+.lanes .seg.status-done {
+  fill: #8fbf7d;
+}
+.lanes .seg.status-failed,
+.lanes .seg.status-cancelled {
+  fill: #e3a596;
+}
+.lanes .seg.status-paused,
+.lanes .seg.status-decision {
+  fill: #c9c3d9;
+}
+.lanes .version {
+  fill: #fff;
+  stroke: var(--green);
+  stroke-width: 1.6;
+  opacity: 0.45;
+}
+.lanes .version.past {
+  fill: var(--green);
+  opacity: 1;
+}
+.lanes .version.incompatible {
+  stroke: #c2522d;
+}
+.lanes .version.incompatible.past {
+  fill: #c2522d;
+}
+.lanes .unlock {
+  stroke: #c2522d;
+  stroke-width: 1.3;
+  stroke-dasharray: 3 2;
+  opacity: 0.3;
+}
+.lanes .unlock.past {
+  opacity: 0.9;
+}
+.lanes .cursor {
+  stroke: #26352f;
+  stroke-width: 1.5;
+}
+.lane-legend {
+  padding: 4px 20px 16px;
+  margin: 0;
+}
+.replay-counts .count.status-waiting { background: #f7ece0; }
+.replay-counts .count.status-ready { background: #fbf6e1; }
+.replay-counts .count.status-running { background: #e3edf9; }
+.replay-counts .count.status-review { background: #f8efd2; }
+.replay-counts .count.status-done { background: #e6f1df; }
+.deliveries {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 8px;
+}
+.deliveries li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 9px 20px;
+  border-top: 1px solid var(--line);
+  color: #a0a9a3;
+  font-size: 14px;
+}
+.deliveries li.past {
+  color: inherit;
+}
+.deliveries li .text-button {
+  min-width: 6.5em;
+  font-variant-numeric: tabular-nums;
+}
+.deliveries .tag {
+  margin-left: 6px;
+}
+
+/* 提速实验 */
+.experiment-hero {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  border: 1px solid #cddbc4;
+  border-radius: 11px;
+  background: #eaf1df;
+  padding: 20px 22px;
+  margin-bottom: 10px;
+}
+.experiment-hero span {
+  color: #5f705f;
+  font-size: 12px;
+}
+.experiment-hero strong {
+  display: block;
+  font: 600 34px/1.2 Georgia, serif;
+  color: var(--green);
+  margin: 6px 0 4px;
+}
+.experiment-hero p {
+  margin: 0;
+  font-size: 12px;
+  color: #5f705f;
+  line-height: 1.5;
+}
+.gantts {
+  display: grid;
+  gap: 14px;
+  padding: 0 20px 8px;
+}
+.gantt-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.gantt-version .gantt-head strong {
+  color: var(--green);
+}
+.gantt-rows {
+  border-left: 1px solid var(--line);
+}
+.gantt-row {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  align-items: center;
+  height: 18px;
+}
+.gantt-label {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+}
+.gantt-track {
+  position: relative;
+  height: 100%;
+}
+.gantt-track i {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+}
+.gantt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 8px 20px 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.gantt-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.assumptions {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding-top: 0;
+}
+.assumptions input[type='number'] {
+  width: 6em;
+}
+.assumption-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  padding: 0 20px;
+}
+.assumption-grid table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.assumption-grid th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 12px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.assumption-grid td {
+  padding: 6px 4px;
+  border-bottom: 1px solid #f0f2ee;
+}
+.assumption-grid td small {
+  color: var(--muted);
+}
+.assumption-grid input[type='number'] {
+  width: 6em;
+  margin-right: 8px;
+}
+.assumption-grid input[type='range'] {
+  width: 55%;
+  accent-color: var(--green);
+  vertical-align: middle;
+}
+.assumption-grid output {
+  display: inline-block;
+  width: 3.2em;
+  text-align: right;
+  margin-right: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.assumption-help {
+  padding: 4px 20px 18px;
+  margin: 0;
+}
+@media (max-width: 1100px) {
+  .experiment-hero,
+  .assumption-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -20,6 +20,8 @@ export interface Task extends TaskSpec {
   status: TaskStatus;
   previous: Column;
   waitHistory?: WaitHistory;
+  /** 每个事务结束时的状态变化，用于时间线回放。旧数据没有该字段。 */
+  statusLog?: { time: number; status: TaskStatus }[];
   rework: number;
   retries: number;
   active?: string;
@@ -178,6 +180,7 @@ export function makeTask(spec: TaskSpec): Task {
     rework: 0,
     retries: 0,
     waitHistory: { complete: true, intervals: [] },
+    statusLog: [],
   };
 }
 export function activePlan(state: State): WorkflowSpec {

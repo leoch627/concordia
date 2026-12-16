@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Insights } from '../../../packages/core/src/insights.ts';
+import type { FlowEdge, FlowNode, Insights } from '../../../packages/core/src/insights.ts';
 import { useResource } from './api.ts';
 import type { Board } from './board.tsx';
 import { Empty, Notice } from './ui.tsx';
+import { ReplayPanel } from './replay.tsx';
+import { ExperimentPanel } from './experiment.tsx';
 
-const statusText: Record<string, string> = {
+export const statusText: Record<string, string> = {
+  idle: '尚未出现',
   waiting: '等待依赖',
   ready: '已就绪',
   running: '运行中',
@@ -32,18 +35,26 @@ const W = 188,
   GY = 26,
   PAD = 18;
 
-function FlowGraph({
+export type GraphView = {
+  nodes: (Omit<FlowNode, 'status'> & { status: FlowNode['status'] | 'idle' })[];
+  edges: FlowEdge[];
+};
+
+export function FlowGraph({
   view,
   names,
   slotTitle,
   focus,
   onSlot,
+  recent,
 }: {
-  view: Insights;
+  view: GraphView;
   names: (id: string) => string;
   slotTitle: (id: string) => string;
   focus?: Insights['impacts'][number];
-  onSlot: (slot: string) => void;
+  onSlot?: (slot: string) => void;
+  /** 回放时刚被解锁的任务，短暂高亮 */
+  recent?: Set<string>;
 }) {
   const layers = Math.max(0, ...view.nodes.map((n) => n.layer)) + 1;
   const rows = Math.max(1, ...view.nodes.map((n) => n.row + 1));
@@ -93,7 +104,7 @@ function FlowGraph({
                 (e.satisfied ? ' satisfied' : ' missing') +
                 (focused ? ' focused' : '')
               }
-              onClick={() => onSlot(e.slotId)}
+              onClick={() => onSlot?.(e.slotId)}
             >
               <title>
                 {slotTitle(e.slotId)}
@@ -103,7 +114,7 @@ function FlowGraph({
                 d={`M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2 - 2},${y2}`}
                 markerEnd={focused ? 'url(#arrow-hot)' : 'url(#arrow)'}
               />
-              <text x={mid} y={(y1 + y2) / 2 - 5 + k * 12} textAnchor="middle">
+              <text x={x2 - 10} y={y2 - 7} textAnchor="end">
                 {slotTitle(e.slotId)}
                 {e.pinned ? ' 📌' : ''}
               </text>
@@ -119,7 +130,8 @@ function FlowGraph({
                 'node status-' +
                 n.status +
                 (n.critical ? ' critical' : '') +
-                (hit.has(n.id) ? (reopened.has(n.id) ? ' impact-reopen' : ' impact-flag') : '')
+                (hit.has(n.id) ? (reopened.has(n.id) ? ' impact-reopen' : ' impact-flag') : '') +
+                (recent?.has(n.id) ? ' recent' : '')
               }
               transform={`translate(${p.x},${p.y})`}
             >
@@ -148,23 +160,30 @@ function FlowGraph({
   );
 }
 
+const tabs = { overview: '概览', replay: '时间线回放', experiment: '提速实验' };
+type Tab = keyof typeof tabs;
+
+export function useNames(board?: Board) {
+  return useMemo(() => {
+    const agents = new Map(board?.agents.map((a) => [a.id, a.name]));
+    const slots = new Map(board?.slots.map((s) => [s.id, s.title]));
+    const tasks = new Map(board?.tasks.map((t) => [t.id, t.title]));
+    return {
+      names: (id: string | null) => (id ? (agents.get(id) ?? id) : '未知负责人'),
+      slotTitle: (id: string) => slots.get(id) ?? id,
+      taskTitle: (id: string) => tasks.get(id) ?? id,
+    };
+  }, [board]);
+}
+
 export function InsightsPage({ events }: { events: number }) {
   const { data: view, error, reload } = useResource<Insights>('insights');
   const board = useResource<Board>('board');
-  const [slot, setSlot] = useState('');
+  const [tab, setTab] = useState<Tab>('overview');
+  const reloadBoard = board.reload;
   useEffect(() => {
-    if (events) void Promise.all([reload(), board.reload()]);
-  }, [events, reload, board.reload]);
-  const names = useMemo(() => {
-    const agents = new Map(board.data?.agents.map((a) => [a.id, a.name]));
-    return (id: string | null) => (id ? (agents.get(id) ?? id) : '未知负责人');
-  }, [board.data]);
-  const slotTitle = (id: string) => board.data?.slots.find((s) => s.id === id)?.title ?? id;
-  const taskTitle = (id: string) => board.data?.tasks.find((t) => t.id === id)?.title ?? id;
-  const focus = view?.impacts.find((i) => i.slotId === slot);
-  const speed = view?.speed;
-  const topBlocker = view?.blockers[0];
-  const maxBlocking = Math.max(1, ...(view?.blockers.map((b) => b.blockingMs) ?? []));
+    if (events) void Promise.all([reload(), reloadBoard()]);
+  }, [events, reload, reloadBoard]);
   return (
     <>
       <header className="page-title">
@@ -173,9 +192,16 @@ export function InsightsPage({ events }: { events: number }) {
           <p>依赖挂在交付物版本上：看清谁在等谁、哪条链决定完工时间、改一份交付物会牵动多少下游。</p>
         </div>
         <div className="actions">
-          <button onClick={() => void Promise.all([reload(), board.reload()])}>刷新</button>
+          <button onClick={() => void Promise.all([reload(), reloadBoard()])}>刷新</button>
         </div>
       </header>
+      <nav className="tabs" aria-label="交付洞察视图">
+        {(Object.keys(tabs) as Tab[]).map((key) => (
+          <button key={key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>
+            {tabs[key]}
+          </button>
+        ))}
+      </nav>
       <Notice error={error || board.error} />
       {view && !view.nodes.length && (
         <section className="surface">
@@ -185,8 +211,30 @@ export function InsightsPage({ events }: { events: number }) {
           </Empty>
         </section>
       )}
-      {view && speed && view.nodes.length > 0 && (
-        <>
+      {view && board.data && view.nodes.length > 0 &&
+        (tab === 'overview' ? (
+          <Overview view={view} board={board.data} />
+        ) : tab === 'replay' ? (
+          <ReplayPanel view={view} board={board.data} events={events} />
+        ) : (
+          <ExperimentPanel
+            board={board.data}
+            actualMs={board.data.tasks.every((t) => t.status === 'done') ? view.speed.spanMs : undefined}
+          />
+        ))}
+    </>
+  );
+}
+
+function Overview({ view, board }: { view: Insights; board: Board }) {
+  const [slot, setSlot] = useState('');
+  const { names, slotTitle, taskTitle } = useNames(board);
+  const focus = view.impacts.find((i) => i.slotId === slot);
+  const speed = view.speed;
+  const topBlocker = view.blockers[0];
+  const maxBlocking = Math.max(1, ...view.blockers.map((b) => b.blockingMs));
+  return (
+    <>
           <section className="kpis">
             <div className="kpi">
               <span>平均并行度</span>
@@ -306,8 +354,6 @@ export function InsightsPage({ events }: { events: number }) {
               </div>
             </section>
           </div>
-        </>
-      )}
     </>
   );
 }
