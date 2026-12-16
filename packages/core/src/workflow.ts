@@ -24,6 +24,7 @@ import {
   type WorkflowStorage,
 } from './state.ts';
 import { applyAction, scheduleReply } from './workflow-actions.ts';
+import { analyze } from './insights.ts';
 export * from './state.ts';
 export * from './templates.ts';
 
@@ -221,6 +222,10 @@ export class Scheduler {
       criticalSlot: nextSlot?.unblocks ? nextSlot.id : null,
       agents: s.spec?.agents ?? [],
     };
+  }
+  /** 只读的交付洞察：依赖流图、关键路径、并行提速、阻塞排行与变更影响。 */
+  insights() {
+    return analyze(this.deps.storage.read(), this.deps.now());
   }
   events(after = 0) {
     return this.deps.storage.events(after);
