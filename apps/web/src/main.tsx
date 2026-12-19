@@ -6,6 +6,7 @@ import { BoardPage } from './board.tsx';
 import { PlansPage } from './plans.tsx';
 import { BudgetsPage } from './budgets.tsx';
 import { HistoryPage } from './history.tsx';
+import { InsightsPage } from './insights.tsx';
 import { WorktreesPage } from './worktrees.tsx';
 import { Field, Modal, Notice } from './ui.tsx';
 import './style.css';
@@ -13,6 +14,7 @@ import './style.css';
 const pages = {
   connections: ['⌘', '连接与成员'],
   board: ['▦', '协作任务板'],
+  insights: ['◈', '交付洞察'],
   plans: ['≡', '计划与审批'],
   worktrees: ['⑂', '代码与联调'],
   budgets: ['∑', '调用预算'],
@@ -98,6 +100,8 @@ function Workspace({ data, refresh }: { data?: WorkspaceList; refresh: () => Pro
               location.hash = 'board';
             }}
           />
+        ) : page === 'insights' ? (
+          <InsightsPage events={events} />
         ) : page === 'worktrees' ? (
           <WorktreesPage />
         ) : page === 'budgets' ? (

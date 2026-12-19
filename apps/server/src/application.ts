@@ -184,6 +184,8 @@ export async function registerApplication(app: FastifyInstance, path: string) {
     void __;
     return { ...board, stoppedPools: [...new Set([...board.stoppedPools, ...pausedPools(db)])] };
   });
+  app.get('/api/insights', async () => current.scheduler.insights());
+  app.get('/api/timeline', async () => current.scheduler.timeline());
   app.get('/api/workspaces', async () => ({ active: current.id, workspaces: workspaces() }));
   app.get('/api/recovery', async () => recovery);
   app.get('/api/templates/demo', async () => demoSpec());

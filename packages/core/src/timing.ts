@@ -54,6 +54,17 @@ export function recordWaits(state: State, now: number) {
   }
 }
 
+/** 记录状态变化；同一事务内的多次转移只保留最终状态。旧任务没有日志时不补造历史。 */
+export function recordStatuses(state: State, now: number) {
+  for (const task of state.tasks) {
+    const log = task.statusLog;
+    if (!log) continue;
+    const last = log.at(-1);
+    if (last?.status === task.status) continue;
+    log.push({ time: Math.max(now, last?.time ?? now), status: task.status });
+  }
+}
+
 export function waitTime(task: Task, state: State, now: number) {
   const history = task.waitHistory ?? legacyHistory(task, state);
   let dependencyMs = 0,

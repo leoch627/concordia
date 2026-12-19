@@ -1,4 +1,4 @@
-import { captureLegacyWaits, recordWaits, waitTime } from './timing.ts';
+import { captureLegacyWaits, recordStatuses, recordWaits, waitTime } from './timing.ts';
 import type { ModelSnapshot } from '@concordia/protocol/pricing';
 import { exhausted } from './budget.ts';
 import { platformActionSchema } from '@concordia/protocol';
@@ -24,6 +24,8 @@ import {
   type WorkflowStorage,
 } from './state.ts';
 import { applyAction, scheduleReply } from './workflow-actions.ts';
+import { analyze } from './insights.ts';
+import { timeline } from './timeline.ts';
 export * from './state.ts';
 export * from './templates.ts';
 
@@ -72,6 +74,7 @@ export class Scheduler {
       captureLegacyWaits(state);
       const result = callback(state, (type, data) => append(type, { ...data, time: now }));
       recordWaits(state, now);
+      recordStatuses(state, now);
       return result;
     });
   }
@@ -164,7 +167,11 @@ export class Scheduler {
           const old = s.tasks.find((task) => task.id === t.id);
           if (old && !revised.has(t.id)) return old;
           const task = makeTask(t);
-          if (old) task.waitHistory = old.waitHistory;
+          if (old) {
+            task.waitHistory = old.waitHistory;
+            // 保留旧日志；旧日志缺失说明之前的历史不可信，修订后也不补造
+            task.statusLog = old.statusLog && [...old.statusLog];
+          }
           return task;
         }),
         ...s.tasks.filter((t) => t.replyFor),
@@ -196,6 +203,7 @@ export class Scheduler {
           missing: t.consumes.filter((c) => !inputs[c.slotId]).map((c) => c.slotId),
         };
         delete card.waitHistory;
+        delete card.statusLog;
         return card;
       });
     const slots = (s.spec?.slots ?? []).map((slot) => ({
@@ -221,6 +229,14 @@ export class Scheduler {
       criticalSlot: nextSlot?.unblocks ? nextSlot.id : null,
       agents: s.spec?.agents ?? [],
     };
+  }
+  /** 只读的交付洞察：依赖流图、关键路径、并行提速、阻塞排行与变更影响。 */
+  insights() {
+    return analyze(this.deps.storage.read(), this.deps.now());
+  }
+  /** 只读的时间线回放数据 */
+  timeline() {
+    return timeline(this.deps.storage.read(), this.deps.now());
   }
   events(after = 0) {
     return this.deps.storage.events(after);
