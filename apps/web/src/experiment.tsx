@@ -182,6 +182,14 @@ export function ExperimentPanel({ board, actualMs }: { board: Board; actualMs?: 
         {baseline.observed.durations.length ? '实测中位数' : '默认 ' + duration(baseline.defaultMs)}估计（模拟成员的执行不计入实测），可在下方修改。
       </p>
 
+      {strategies.some((s) => result.results[s].stalled.length > 0) && (
+        <p className="notice">
+          有卡的输入永远等不到（计划有环或缺少生产者），没能排进计划：
+          {[...new Set(strategies.flatMap((s) => result.results[s].stalled))].map(taskTitle).join('、')}
+          。上面的完工时间不含这些卡。
+        </p>
+      )}
+
       <section className="surface">
         <div className="section-head">
           <h2>三种策略的排期</h2>

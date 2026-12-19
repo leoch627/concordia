@@ -180,6 +180,7 @@ export function InsightsPage({ events }: { events: number }) {
   const { data: view, error, reload } = useResource<Insights>('insights');
   const board = useResource<Board>('board');
   const [tab, setTab] = useState<Tab>('overview');
+  const [refreshes, setRefreshes] = useState(0);
   const reloadBoard = board.reload;
   useEffect(() => {
     if (events) void Promise.all([reload(), reloadBoard()]);
@@ -192,7 +193,14 @@ export function InsightsPage({ events }: { events: number }) {
           <p>依赖挂在交付物版本上：看清谁在等谁、哪条链决定完工时间、改一份交付物会牵动多少下游。</p>
         </div>
         <div className="actions">
-          <button onClick={() => void Promise.all([reload(), reloadBoard()])}>刷新</button>
+          <button
+            onClick={() => {
+              setRefreshes((n) => n + 1);
+              void Promise.all([reload(), reloadBoard()]);
+            }}
+          >
+            刷新
+          </button>
         </div>
       </header>
       <nav className="tabs" aria-label="交付洞察视图">
@@ -215,7 +223,7 @@ export function InsightsPage({ events }: { events: number }) {
         (tab === 'overview' ? (
           <Overview view={view} board={board.data} />
         ) : tab === 'replay' ? (
-          <ReplayPanel view={view} board={board.data} events={events} />
+          <ReplayPanel view={view} board={board.data} events={events} refresh={refreshes} />
         ) : (
           <ExperimentPanel
             board={board.data}
@@ -231,7 +239,10 @@ function Overview({ view, board }: { view: Insights; board: Board }) {
   const { names, slotTitle, taskTitle } = useNames(board);
   const focus = view.impacts.find((i) => i.slotId === slot);
   const speed = view.speed;
-  const topBlocker = view.blockers[0];
+  // 建议按“此刻交出就能让几张卡就绪”排序，与历史阻塞时长分开
+  const topBlocker = [...view.blockers]
+    .filter((b) => b.missing.length > 0)
+    .sort((x, y) => y.unblocks.length - x.unblocks.length || y.current.length - x.current.length)[0];
   const maxBlocking = Math.max(1, ...view.blockers.map((b) => b.blockingMs));
   return (
     <>
@@ -304,10 +315,17 @@ function Overview({ view, board }: { view: Insights; board: Board }) {
                   </p>
                 </div>
               ))}
-              {topBlocker && topBlocker.current.length > 0 && (
+              {topBlocker && (
                 <p className="notice">
                   建议优先推动 {names(topBlocker.owner)} 交出
-                  {topBlocker.slots.map(slotTitle).join('、')}，可解除 {topBlocker.current.length} 张卡的等待。
+                  {topBlocker.missing.map(slotTitle).join('、')}
+                  {topBlocker.unblocks.length > 0
+                    ? '，可让 ' + topBlocker.unblocks.length + ' 张卡就绪'
+                    : '，能减少 ' + topBlocker.current.length + ' 张卡的等待'}
+                  {topBlocker.unblocks.length > 0 && topBlocker.current.length > topBlocker.unblocks.length
+                    ? '；另有 ' + (topBlocker.current.length - topBlocker.unblocks.length) + ' 张卡还在等其他人'
+                    : ''}
+                  。
                 </p>
               )}
             </section>

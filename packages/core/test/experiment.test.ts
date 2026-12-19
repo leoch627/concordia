@@ -71,3 +71,59 @@ it('从执行记录估计耗时与发布时点，缺失时用中位数并标注'
   expect(e.observed.publishAt).toEqual(['contract', 'backend-code']);
   expect(estimate(tasks, { executions: [], versions: [] }, 42).durations.api).toBe(42);
 });
+
+const pair = (producerMs: number): ExperimentInput => ({
+  tasks: [
+    { id: 'make', title: '产出', owner: 'a', produces: ['s'], consumes: [], priority: 1 },
+    { id: 'use', title: '使用', owner: 'b', produces: [], consumes: [{ slotId: 's' }], priority: 2 },
+  ],
+  durations: { make: producerMs, use: minutes(5) },
+  publishAt: { s: 0 },
+  ownerExclusive: true,
+});
+
+it('开工即发布：优先级更高的下游在同一时刻开工，不等到下一个事件', () => {
+  const r = simulate(pair(minutes(10)), 'version');
+  expect(plan(r)).toEqual({ make: [0, 10], use: [0, 5] });
+  expect(r.makespanMs).toBe(minutes(10));
+  expect(r.stalled).toEqual([]);
+});
+
+it('零耗时的生产者之后没有别的事件，下游也会被排进计划', () => {
+  const r = simulate(pair(0), 'version');
+  expect(plan(r)).toEqual({ make: [0, 0], use: [0, 5] });
+  expect(r.stalled).toEqual([]);
+  expect(simulate(pair(0), 'card').stalled).toEqual([]);
+});
+
+it('输入永远等不到的卡列为未排进计划', () => {
+  const loop: ExperimentInput = {
+    tasks: [
+      { id: 'x', title: 'x', owner: 'a', produces: ['p'], consumes: [{ slotId: 'q' }] },
+      { id: 'y', title: 'y', owner: 'b', produces: ['q'], consumes: [{ slotId: 'p' }] },
+      { id: 'z', title: 'z', owner: 'c', produces: [], consumes: [] },
+    ],
+    durations: { x: 1, y: 1, z: 1 },
+    publishAt: {},
+    ownerExclusive: true,
+  };
+  const r = simulate(loop, 'version');
+  expect(r.stalled).toEqual(['x', 'y']);
+  expect(r.schedule.map((s) => s.taskId)).toEqual(['z']);
+});
+
+it('同一成员的卡并行时，忙碌时长按区间并集计算，不超过完工时间', () => {
+  const input: ExperimentInput = {
+    tasks: [
+      { id: 'a1', title: 'a1', owner: 'a', produces: [], consumes: [] },
+      { id: 'a2', title: 'a2', owner: 'a', produces: [], consumes: [] },
+    ],
+    durations: { a1: minutes(10), a2: minutes(10) },
+    publishAt: {},
+    ownerExclusive: false,
+  };
+  const r = simulate(input, 'version');
+  expect(r.makespanMs).toBe(minutes(10));
+  expect(r.busy.a).toBe(minutes(10));
+  expect(simulate({ ...input, ownerExclusive: true }, 'version').busy.a).toBe(minutes(20));
+});

@@ -64,8 +64,12 @@ export interface BlockerStat {
   /** 曾被其阻塞的任务 */
   tasks: string[];
   slots: string[];
-  /** 当前仍在等它的任务 */
+  /** 当前仍在等它的任务（至少缺一份它负责的交付物） */
   current: string[];
+  /** 此刻仍缺、由它负责的交付物 */
+  missing: string[];
+  /** 它交出 missing 后就能就绪的任务（所缺输入全部由它负责） */
+  unblocks: string[];
 }
 export interface Insights {
   observedAt: number;
@@ -170,8 +174,12 @@ export function impactOf(state: State, slotId: string): SlotImpact {
     if (last && !skip.includes(task.status) && hit('latest')) reopened.push(task.id);
     else flagged.push(task.id);
   }
+  // 与运行时一致：快照里的版本变旧会撤销验收；被重开的任务若是必需任务（或计划没有必需交付物）也会撤销
+  const plan = state.spec;
   const acceptanceLost = Boolean(
-    state.acceptance && Object.values(state.acceptance).some((id) => stale.has(id)),
+    state.acceptance &&
+      (Object.values(state.acceptance).some((id) => stale.has(id)) ||
+        (plan && reopened.some((id) => plan.requiredTasks?.includes(id) || !plan.requiredSlots.length))),
   );
   return { slotId, staleVersions, reopened, flagged, downstream: [...downstream], acceptanceLost };
 }
@@ -207,6 +215,8 @@ export function analyze(state: State, now: number): Insights {
   const versionTime = new Map(state.versions.map((v) => [v.id, v.time]));
   const finish = new Map<string, number>();
   const via = new Map<string, string | undefined>();
+  /** 决定下游开工时间的那份输入（同一对任务可能共享多个槽位） */
+  const viaSlot = new Map<string, string | undefined>();
   const order = [...state.tasks].sort((a, b) => layer.get(a.id)! - layer.get(b.id)!);
   const deeper = (a: string, b: string) => layer.get(a)! > layer.get(b)!;
   for (const task of order) {
@@ -214,6 +224,7 @@ export function analyze(state: State, now: number): Insights {
     const last = runs.at(-1);
     const current = inputsFor(task, state);
     let best: string | undefined,
+      bestSlot: string | undefined,
       arrival = 0;
     for (const c of task.consumes) {
       const p = producers.get(c.slotId);
@@ -222,6 +233,7 @@ export function analyze(state: State, now: number): Insights {
       const t = (consumed ? versionTime.get(consumed) : undefined) ?? finish.get(p.id) ?? 0;
       if (best === undefined || t > arrival || (t === arrival && deeper(p.id, best))) {
         best = p.id;
+        bestSlot = c.slotId;
         arrival = t;
       }
     }
@@ -230,6 +242,7 @@ export function analyze(state: State, now: number): Insights {
     const open = !['done', 'cancelled', 'failed'].includes(task.status);
     finish.set(task.id, open ? Math.max(ended ?? arrival, arrival, now) : (ended ?? arrival));
     via.set(task.id, best);
+    viaSlot.set(task.id, bestSlot);
   }
   let tail: string | undefined;
   for (const task of order) {
@@ -240,7 +253,9 @@ export function analyze(state: State, now: number): Insights {
   const criticalPath: string[] = [];
   for (let cur = tail; cur; cur = via.get(cur)) criticalPath.unshift(cur);
   const onPath = new Set(criticalPath);
-  for (const e of edges) e.critical = onPath.has(e.from) && onPath.has(e.to) && via.get(e.to) === e.from;
+  for (const e of edges)
+    e.critical =
+      onPath.has(e.from) && onPath.has(e.to) && via.get(e.to) === e.from && viaSlot.get(e.to) === e.slotId;
 
   const rows = new Map<number, number>();
   const nodes: FlowNode[] = order.map((t) => {
@@ -288,20 +303,27 @@ export function analyze(state: State, now: number): Insights {
         byOwner.set(b.owner, entry);
       }
     }
+  // 此刻每张等待中的卡还缺哪些输入、各由谁负责
+  const ownerOf = (slotId: string) => producers.get(slotId)?.owner ?? null;
+  const waitingOn = state.tasks
+    .filter((t) => t.status === 'waiting')
+    .map((t) => {
+      const inputs = inputsFor(t, state);
+      return { id: t.id, missing: t.consumes.filter((c) => !inputs[c.slotId]).map((c) => c.slotId) };
+    });
   const blockers: BlockerStat[] = [...byOwner.entries()]
-    .map(([owner, e]) => ({
-      owner,
-      blockingMs: unionMs(e.spans),
-      tasks: [...e.tasks],
-      slots: [...e.slots],
-      current: state.tasks
-        .filter((t) => {
-          if (t.status !== 'waiting') return false;
-          const inputs = inputsFor(t, state);
-          return t.consumes.some((c) => !inputs[c.slotId] && (producers.get(c.slotId)?.owner ?? null) === owner);
-        })
-        .map((t) => t.id),
-    }))
+    .map(([owner, e]) => {
+      const current = waitingOn.filter((w) => w.missing.some((s) => ownerOf(s) === owner));
+      return {
+        owner,
+        blockingMs: unionMs(e.spans),
+        tasks: [...e.tasks],
+        slots: [...e.slots],
+        current: current.map((w) => w.id),
+        missing: [...new Set(current.flatMap((w) => w.missing.filter((s) => ownerOf(s) === owner)))],
+        unblocks: current.filter((w) => w.missing.every((s) => ownerOf(s) === owner)).map((w) => w.id),
+      };
+    })
     .sort((a, b) => b.blockingMs - a.blockingMs || b.current.length - a.current.length);
 
   const slotIds = state.spec?.slots.map((s) => s.id) ?? [...producers.keys()];

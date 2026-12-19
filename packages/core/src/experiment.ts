@@ -8,6 +8,8 @@
  * 纯计算、确定性，不调用模型。耗时来自已记录的执行或用户填写的估计。
  */
 
+import { unionMs } from './insights.ts';
+
 export type Strategy = 'serial' | 'card' | 'version';
 export const strategies: Strategy[] = ['serial', 'card', 'version'];
 
@@ -41,8 +43,10 @@ export interface StrategyResult {
   makespanMs: number;
   schedule: Scheduled[];
   peakConcurrency: number;
-  /** 各成员忙碌时长 */
+  /** 各成员忙碌时长（该成员至少有一张卡在做的时间，重叠部分只算一次） */
   busy: Record<string, number>;
+  /** 输入永远等不到、没能排进计划的卡（计划有环或缺生产者）；为空表示推演完整 */
+  stalled: string[];
 }
 export interface Comparison {
   results: Record<Strategy, StrategyResult>;
@@ -88,18 +92,29 @@ export function simulate(input: ExperimentInput, strategy: Strategy): StrategyRe
 
   let now = 0,
     peak = 0;
-  for (let guard = 0; started.size < tasks.length && guard < tasks.length * 8 + 64; guard++) {
-    const running = () => [...started.values()].filter((r) => r.end > now);
-    for (const task of queue) {
-      if (started.has(task.id)) continue;
-      const at = readyAt(task);
-      if (at === undefined || at > now) continue;
-      const active = running();
-      if (active.length >= limit) break;
-      if (input.ownerExclusive && active.some((r) => r.owner === task.owner)) continue;
-      started.set(task.id, { taskId: task.id, owner: task.owner, start: now, end: now + dur(task.id) });
-      peak = Math.max(peak, running().length);
+  const running = () => [...started.values()].filter((r) => r.end > now);
+  // 在当前时刻派发到不动点：每派出一张卡都从最高优先级重新扫一遍，
+  // 因为它可能在此刻（0% 发布或零耗时）就让更高优先级的卡具备输入。
+  const dispatch = () => {
+    for (;;) {
+      let picked = false;
+      for (const task of queue) {
+        if (started.has(task.id)) continue;
+        const at = readyAt(task);
+        if (at === undefined || at > now) continue;
+        const active = running();
+        if (active.length >= limit) return;
+        if (input.ownerExclusive && active.some((r) => r.owner === task.owner)) continue;
+        started.set(task.id, { taskId: task.id, owner: task.owner, start: now, end: now + dur(task.id) });
+        peak = Math.max(peak, running().length);
+        picked = true;
+        break;
+      }
+      if (!picked) return;
     }
+  };
+  for (let guard = 0; started.size < tasks.length && guard < tasks.length * 8 + 64; guard++) {
+    dispatch();
     if (started.size === tasks.length) break;
     const upcoming = [
       ...running().map((r) => r.end),
@@ -114,14 +129,17 @@ export function simulate(input: ExperimentInput, strategy: Strategy): StrategyRe
   }
 
   const schedule = tasks.flatMap((t) => started.get(t.id) ?? []);
+  const spans = new Map<string, [number, number][]>();
+  for (const s of schedule) spans.set(s.owner, [...(spans.get(s.owner) ?? []), [s.start, s.end]]);
   const busy: Record<string, number> = {};
-  for (const s of schedule) busy[s.owner] = (busy[s.owner] ?? 0) + (s.end - s.start);
+  for (const [owner, list] of spans) busy[owner] = unionMs(list);
   return {
     strategy,
     makespanMs: schedule.length ? Math.max(...schedule.map((s) => s.end)) : 0,
     schedule,
     peakConcurrency: Math.max(peak, schedule.length ? 1 : 0),
     busy,
+    stalled: tasks.filter((t) => !started.has(t.id)).map((t) => t.id),
   };
 }
 

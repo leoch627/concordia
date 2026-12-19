@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { Insights } from '../../../packages/core/src/insights.ts';
-import { statusAt, type Timeline } from '../../../packages/core/src/timeline.ts';
+import { inputAvailableAt, statusAt, type Timeline } from '../../../packages/core/src/timeline.ts';
 import { useResource } from './api.ts';
 import type { Board } from './board.tsx';
 import { FlowGraph, statusText, useNames, type GraphView } from './insights.tsx';
@@ -151,15 +151,26 @@ function Swimlanes({
   );
 }
 
-export function ReplayPanel({ view, board, events }: { view: Insights; board: Board; events: number }) {
+export function ReplayPanel({
+  view,
+  board,
+  events,
+  refresh = 0,
+}: {
+  view: Insights;
+  board: Board;
+  events: number;
+  /** 页面“刷新”按钮的计数：没有新事件时也要重取时间线，进行中的段才会延伸到现在 */
+  refresh?: number;
+}) {
   const { data: tl, error, reload } = useResource<Timeline>('timeline');
   const { names, slotTitle, taskTitle } = useNames(board);
   const [cursor, setCursor] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1);
   useEffect(() => {
-    if (events) void reload();
-  }, [events, reload]);
+    if (events || refresh) void reload();
+  }, [events, refresh, reload]);
 
   const range = tl ? Math.max(1, tl.end - tl.start) : 1;
   const time = tl ? Math.min(tl.end, Math.max(tl.start, cursor ?? tl.end)) : 0;
@@ -204,7 +215,7 @@ export function ReplayPanel({ view, board, events }: { view: Insights; board: Bo
       edges: view.edges.map((e) => ({
         ...e,
         critical: false,
-        satisfied: tl.markers.some((m) => m.slotId === e.slotId && m.time <= time),
+        satisfied: inputAvailableAt(tl, e.to, e.slotId, time),
       })),
     };
   }, [tl, view, time]);
@@ -226,7 +237,7 @@ export function ReplayPanel({ view, board, events }: { view: Insights; board: Bo
         <div className="section-head">
           <h2>时间线回放</h2>
           <span>
-            {live ? '实时 · ' : ''}
+            {live && tl.live ? '实时 · ' : ''}
             {relative(time - tl.start)} · {new Date(time).toLocaleString()}
           </span>
         </div>
